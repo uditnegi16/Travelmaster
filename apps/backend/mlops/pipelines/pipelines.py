@@ -141,3 +141,49 @@ def recommend_cabs(
     df.iloc[:top_k, df.columns.get_loc("recommended")] = True
 
     return df
+from typing import Any, Dict, List
+
+def rank_flights_and_hotels_minimal(*, flights: List[Dict[str, Any]], hotels: List[Dict[str, Any]]):
+    """
+    Baseline ranking (non-breaking):
+    - Flights: prefer lower price, then shorter duration if present
+    - Hotels: prefer higher rating, then lower price_per_night if present
+
+    Replace internals later with your trained MLOps models.
+    """
+
+    def f_score(x: Dict[str, Any]) -> float:
+        price = x.get("price") or x.get("total_price") or 10**9
+        dur = x.get("duration_minutes") or x.get("duration") or 10**6
+        # lower is better
+        return float(price) * 1.0 + float(dur) * 0.01
+
+    def h_score(x: Dict[str, Any]) -> float:
+        rating = x.get("rating") or 0
+        price = x.get("price_per_night") or x.get("price") or 10**9
+        # higher rating better, lower price better
+        return float(price) * 1.0 - float(rating) * 100.0
+
+    flights_sorted = sorted(flights, key=f_score)
+    hotels_sorted = sorted(hotels, key=h_score)
+
+    recommended_flights = flights_sorted[:3]
+    other_flights = flights_sorted[3:]
+
+    recommended_hotels = hotels_sorted[:3]
+    other_hotels = hotels_sorted[3:]
+
+    return {
+        "recommended_flights": recommended_flights,
+        "other_flights": other_flights,
+        "recommended_hotels": recommended_hotels,
+        "other_hotels": other_hotels,
+        "ranking_metadata": {
+            "version": "baseline-v1",
+            "notes": "Replace with trained model scoring later without changing API schema.",
+            "counts": {
+                "flights": len(flights),
+                "hotels": len(hotels),
+            },
+        },
+    }
