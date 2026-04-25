@@ -5,7 +5,6 @@ import { SignedIn, SignedOut, SignInButton } from "@clerk/clerk-react";
 import { Link } from "react-router-dom";
 
 import { useAuth } from "@clerk/clerk-react";
-import { Navigate } from "react-router-dom";
 
 const destinations = [
   {
@@ -54,7 +53,7 @@ const featured = [
 
 
 export default function Landing() {
-  const { isSignedIn, isLoaded } = useAuth();
+  const {isLoaded } = useAuth();
 
   // Optional: avoid flicker while Clerk loads
   if (!isLoaded) return null;
