@@ -271,14 +271,15 @@ def run_agent(
         raise HTTPException(status_code=400, detail="Missing user query")
 
     # Mark PROCESSING immediately so frontend can start polling
+    # Mark ACTIVE (constraint only allows ACTIVE/SUCCESS/PARTIAL/FAILED)
     supabase.schema("duosi").table("search_sessions").update(
-        {"agent_status": "PROCESSING", "data_source": "LIVE"}
+        {"agent_status": "ACTIVE", "data_source": "LIVE"}
     ).eq("search_id", session_id).eq("account_id", account_id).execute()
 
     # Seed empty search_results so /ranked never 404s during polling
     _upsert_search_results(session_id, {
         "flights": [], "hotels": [], "places": [], "weather": [],
-        "budget": {}, "narrative": "", "agent_status": "PROCESSING", "execution_time": 0.0,
+        "budget": {}, "narrative": "", "agent_status": "ACTIVE", "execution_time": 0.0,
     })
 
     def _call_agent():

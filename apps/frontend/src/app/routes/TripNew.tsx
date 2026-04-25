@@ -383,10 +383,20 @@ export default function TripNew() {
       setStep("running");
       await apiPost(`/me/sessions/${sid}/run`, {}, (await getToken())!);
 
+      // Poll /ranked every 3s until agent_status is no longer PROCESSING (max 90s)
       setStep("ranking");
-      await apiPost(`/me/sessions/${sid}/rank`, {}, (await getToken())!);
-
-      const rankedRes = await apiGet<RankedResponse>(`/me/sessions/${sid}/ranked`, (await getToken())!);
+      let rankedRes: RankedResponse | null = null;
+      for (let i = 0; i < 30; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        const poll = await apiGet<any>(`/me/sessions/${sid}/ranked`, (await getToken())!);
+        if (poll.agent_status && poll.agent_status !== "ACTIVE") {
+          // Agent done — run ML ranking pipeline then fetch final results
+          await apiPost(`/me/sessions/${sid}/rank`, {}, (await getToken())!);
+          rankedRes = await apiGet<RankedResponse>(`/me/sessions/${sid}/ranked`, (await getToken())!);
+          break;
+        }
+      }
+      if (!rankedRes) throw new Error("Agent timed out — please try again.");
       setStep("done");
 
       const assistantText = rankedRes?.narrative?.trim() || "Trip computed — see results below.";
