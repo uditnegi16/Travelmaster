@@ -256,82 +256,88 @@ def run_agent(
     payload: Dict[str, Any] = Depends(current_user_payload),
 ):
     """
-    Calls your agent server and stores raw output into duosi.search_results.
+    Fires the agent call in a background thread and returns immediately.
+    Frontend polls GET /ranked checking agent_status != "PROCESSING".
+    This avoids the API Gateway 29s hard timeout killing the synchronous call.
     """
+    import threading
+
     account_id = _account_id(payload)
     _assert_session_owner(session_id, account_id)
-
-    # Rate limiting — checks tier, monthly limit, ban status
     check_and_increment_rate_limit(account_id)
 
     user_query = (body.user_query or "").strip() or (_latest_user_message(session_id) or "").strip()
     if not user_query:
         raise HTTPException(status_code=400, detail="Missing user query")
 
-    adapter = AgentAdapter(agent_url=AGENT_URL)
-
-    t0 = time.time()
-    try:
-        agent_out = adapter.call_agent({"user_query": user_query}) or {}
-        ok = True
-    except Exception as e:
-        agent_out = {
-            "flights": [],
-            "hotels": [],
-            "places": [],
-            "weather": [],
-            "budget": {},
-            "narrative": f"Agent failed: {e}",
-            "agent_status": "PARTIAL",
-        }
-        ok = False
-
-    elapsed = round(time.time() - t0, 4)
-
-    payload_row = {
-        "flights": agent_out.get("flights") or [],
-        "hotels": agent_out.get("hotels") or [],
-        "places": agent_out.get("places") or [],
-        "weather": agent_out.get("weather") or [],
-        "budget": agent_out.get("budget") or {},
-        "narrative": agent_out.get("narrative") or "",
-        "agent_status": _normalize_agent_status(agent_out.get("agent_status")),
-        "execution_time": float(agent_out.get("execution_time") or elapsed),
-    }
-
-    _upsert_search_results(session_id, payload_row)
-
+    # Mark PROCESSING immediately so frontend can start polling
     supabase.schema("duosi").table("search_sessions").update(
-        {"agent_status": payload_row["agent_status"], "data_source": "LIVE"}
+        {"agent_status": "PROCESSING", "data_source": "LIVE"}
     ).eq("search_id", session_id).eq("account_id", account_id).execute()
 
-    # Send trip ready email (non-blocking — never fails the request)
-    try:
-        from utils.email_service import send_trip_ready_email
-        import os
-        profile = supabase.schema("user_db").table("user_profiles").select(
-            "email, name"
-        ).eq("account_id", account_id).limit(1).execute()
-        profile_rows = getattr(profile, "data", None) or []
-        sess_row = supabase.schema("duosi").table("search_sessions").select(
-            "from_location, to_location, start_date"
-        ).eq("search_id", session_id).limit(1).execute()
-        sess_data = (getattr(sess_row, "data", None) or [{}])[0]
-        if profile_rows and profile_rows[0].get("email"):
-            send_trip_ready_email(
-                to=profile_rows[0]["email"],
-                user_name=profile_rows[0].get("name") or "",
-                from_location=sess_data.get("from_location") or "",
-                to_location=sess_data.get("to_location") or "",
-                start_date=sess_data.get("start_date") or "",
-                session_id=session_id,
-                app_url=os.getenv("APP_URL", "http://localhost:5173"),
-            )
-    except Exception as _email_err:
-        import logging
-        logging.getLogger(__name__).warning(f"Trip ready email failed (non-fatal): {_email_err}")
+    # Seed empty search_results so /ranked never 404s during polling
+    _upsert_search_results(session_id, {
+        "flights": [], "hotels": [], "places": [], "weather": [],
+        "budget": {}, "narrative": "", "agent_status": "PROCESSING", "execution_time": 0.0,
+    })
 
-    return {"search_id": session_id, **payload_row}
+    def _call_agent():
+        t0 = time.time()
+        try:
+            adapter = AgentAdapter(agent_url=AGENT_URL)
+            agent_out = adapter.call_agent({"user_query": user_query}) or {}
+        except Exception as e:
+            agent_out = {
+                "flights": [], "hotels": [], "places": [], "weather": [],
+                "budget": {}, "narrative": f"Agent failed: {e}", "agent_status": "PARTIAL",
+            }
+
+        elapsed = round(time.time() - t0, 4)
+        payload_row = {
+            "flights": agent_out.get("flights") or [],
+            "hotels": agent_out.get("hotels") or [],
+            "places": agent_out.get("places") or [],
+            "weather": agent_out.get("weather") or [],
+            "budget": agent_out.get("budget") or {},
+            "narrative": agent_out.get("narrative") or "",
+            "agent_status": _normalize_agent_status(agent_out.get("agent_status")),
+            "execution_time": float(agent_out.get("execution_time") or elapsed),
+        }
+        _upsert_search_results(session_id, payload_row)
+        supabase.schema("duosi").table("search_sessions").update(
+            {"agent_status": payload_row["agent_status"]}
+        ).eq("search_id", session_id).execute()
+
+        # Send trip ready email after agent completes (non-blocking)
+        try:
+            from utils.email_service import send_trip_ready_email
+            import os
+            profile = supabase.schema("user_db").table("user_profiles").select(
+                "email, name"
+            ).eq("account_id", account_id).limit(1).execute()
+            profile_rows = getattr(profile, "data", None) or []
+            sess_row = supabase.schema("duosi").table("search_sessions").select(
+                "from_location, to_location, start_date"
+            ).eq("search_id", session_id).limit(1).execute()
+            sess_data = (getattr(sess_row, "data", None) or [{}])[0]
+            if profile_rows and profile_rows[0].get("email"):
+                send_trip_ready_email(
+                    to=profile_rows[0]["email"],
+                    user_name=profile_rows[0].get("name") or "",
+                    from_location=sess_data.get("from_location") or "",
+                    to_location=sess_data.get("to_location") or "",
+                    start_date=sess_data.get("start_date") or "",
+                    session_id=session_id,
+                    app_url=os.getenv("APP_URL", "http://localhost:5173"),
+                )
+        except Exception as _email_err:
+            import logging
+            logging.getLogger(__name__).warning(f"Trip ready email failed (non-fatal): {_email_err}")
+
+    threading.Thread(target=_call_agent, daemon=True).start()
+
+    # Return immediately — frontend polls /ranked until agent_status != PROCESSING
+    return {"search_id": session_id, "agent_status": "PROCESSING"}
 
 
 # @router.post("/sessions/{session_id}/rank")

@@ -4,8 +4,8 @@ Description: Travelmaster MLOps Backend
 
 Globals:
   Function:
-    Timeout: 30
-    MemorySize: 1024
+    Timeout: 29
+    MemorySize: 2048
 
 Resources:
   TravelmasterMLOpsApi:
