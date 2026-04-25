@@ -257,7 +257,7 @@ def run_agent(
 ):
     """
     Fires the agent call in a background thread and returns immediately.
-    Frontend polls GET /ranked checking agent_status != "PROCESSING".
+    Frontend polls GET /ranked until search_results row appears with real data.
     This avoids the API Gateway 29s hard timeout killing the synchronous call.
     """
     import threading
@@ -270,30 +270,26 @@ def run_agent(
     if not user_query:
         raise HTTPException(status_code=400, detail="Missing user query")
 
-    # Mark PROCESSING immediately so frontend can start polling
-    # Mark ACTIVE (constraint only allows ACTIVE/SUCCESS/PARTIAL/FAILED)
-    supabase.schema("duosi").table("search_sessions").update(
-        {"agent_status": "ACTIVE", "data_source": "LIVE"}
-    ).eq("search_id", session_id).eq("account_id", account_id).execute()
-
-    # Seed empty search_results so /ranked never 404s during polling
-    _upsert_search_results(session_id, {
-        "flights": [], "hotels": [], "places": [], "weather": [],
-        "budget": {}, "narrative": "", "agent_status": "ACTIVE", "execution_time": 0.0,
-    })
-
     def _call_agent():
         t0 = time.time()
         try:
             adapter = AgentAdapter(agent_url=AGENT_URL)
             agent_out = adapter.call_agent({"user_query": user_query}) or {}
+            ok = True
         except Exception as e:
             agent_out = {
-                "flights": [], "hotels": [], "places": [], "weather": [],
-                "budget": {}, "narrative": f"Agent failed: {e}", "agent_status": "PARTIAL",
+                "flights": [],
+                "hotels": [],
+                "places": [],
+                "weather": [],
+                "budget": {},
+                "narrative": f"Agent failed: {e}",
+                "agent_status": "PARTIAL",
             }
+            ok = False
 
         elapsed = round(time.time() - t0, 4)
+
         payload_row = {
             "flights": agent_out.get("flights") or [],
             "hotels": agent_out.get("hotels") or [],
@@ -304,12 +300,14 @@ def run_agent(
             "agent_status": _normalize_agent_status(agent_out.get("agent_status")),
             "execution_time": float(agent_out.get("execution_time") or elapsed),
         }
-        _upsert_search_results(session_id, payload_row)
-        supabase.schema("duosi").table("search_sessions").update(
-            {"agent_status": payload_row["agent_status"]}
-        ).eq("search_id", session_id).execute()
 
-        # Send trip ready email after agent completes (non-blocking)
+        _upsert_search_results(session_id, payload_row)
+
+        supabase.schema("duosi").table("search_sessions").update(
+            {"agent_status": payload_row["agent_status"], "data_source": "LIVE"}
+        ).eq("search_id", session_id).eq("account_id", account_id).execute()
+
+        # Send trip ready email (non-blocking — never fails the request)
         try:
             from utils.email_service import send_trip_ready_email
             import os
@@ -337,8 +335,10 @@ def run_agent(
 
     threading.Thread(target=_call_agent, daemon=True).start()
 
-    # Return immediately — frontend polls /ranked until agent_status != PROCESSING
-    return {"search_id": session_id, "agent_status": "PROCESSING"}
+    # Return immediately — frontend polls /ranked until search_results row appears
+    return {"search_id": session_id, "agent_status": "ACTIVE"}
+
+
 
 
 # @router.post("/sessions/{session_id}/rank")

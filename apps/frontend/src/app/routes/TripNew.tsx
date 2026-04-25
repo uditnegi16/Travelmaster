@@ -389,7 +389,7 @@ export default function TripNew() {
       for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 3000));
         const poll = await apiGet<any>(`/me/sessions/${sid}/ranked`, (await getToken())!);
-        if (poll.agent_status && poll.agent_status !== "ACTIVE") {
+        if (poll.agent_status === "SUCCESS" || poll.agent_status === "PARTIAL" || poll.agent_status === "FAILED") {
           // Agent done — run ML ranking pipeline then fetch final results
           await apiPost(`/me/sessions/${sid}/rank`, {}, (await getToken())!);
           rankedRes = await apiGet<RankedResponse>(`/me/sessions/${sid}/ranked`, (await getToken())!);
