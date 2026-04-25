@@ -10,12 +10,20 @@ import json
 import logging
 from typing import Any, Dict
 from pathlib import Path
-
 from openai import OpenAI
-
+from typing import Any, cast
+from core.timing import Timer
 from shared.schemas import TripResponse
-from core.config import COMPOSER_MODEL, OPENAI_API_KEY
-
+from core.config import (
+    COMPOSER_MODEL,
+    NVIDIA_API_KEY,
+    NVIDIA_BASE_URL,
+    GROQ_API_KEY,
+    GROQ_BASE_URL,
+    GROQ_MODEL,
+)
+import hashlib
+from core.cache import cache_get, cache_set
 logger = logging.getLogger(__name__)
 
 # ADD THIS FUNCTION at the top of composer_agent.py (after imports)
@@ -54,16 +62,24 @@ class ComposerAgent:
     #     self.model = COMPOSER_MODEL
     #     self.system_prompt = self._load_system_prompt()
     #     logger.info(f"ComposerAgent initialized with model: {self.model}")
+    
     def __init__(self):
-        """Initialize the composer agent with OpenAI client and system prompt."""
-        from core.config import OPENAI_BASE_URL
+        """Initialize the composer agent with NVIDIA primary + Groq fallback."""
         self.client = OpenAI(
-            api_key=OPENAI_API_KEY,
-            base_url=OPENAI_BASE_URL or None,
+             api_key=GROQ_API_KEY,
+            base_url=GROQ_BASE_URL,
         )
+        
         self.model = COMPOSER_MODEL
+
+        self.fallback_client = OpenAI(
+            api_key=NVIDIA_API_KEY,
+            base_url=NVIDIA_BASE_URL,
+        )
+        self.fallback_model = GROQ_MODEL
+
         self.system_prompt = self._load_system_prompt()
-        logger.info(f"ComposerAgent initialized with model: {self.model}")
+        logger.info(f"ComposerAgent initialized with primary model: {self.model}, fallback: {self.fallback_model}")
     def _load_system_prompt(self) -> str:
         """
         Load composer system prompt from prompts/composer.txt.
@@ -203,45 +219,55 @@ CRITICAL RULES:
     
     def _call_llm_streaming(self, messages: list, context: str = "chunk") -> str:
         """
-        Call LLM with streaming to handle large outputs.
-        
-        Args:
-            messages: List of message dicts for the LLM
-            context: Description of what's being generated (for logging)
-            
-        Returns:
-            Generated narrative text
-            
-        Raises:
-            RuntimeError: If LLM call fails
+        Call NVIDIA first. If NVIDIA fails, fallback to Groq.
         """
-        try:
-            logger.debug(f"Generating {context} with streaming...")
-            
-            stream = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=0.7,
-                stream=True
-            )
-            
-            narrative_chunks = []
-            for chunk in stream:
-                if chunk.choices[0].delta.content:
-                    narrative_chunks.append(chunk.choices[0].delta.content)
-            
-            narrative = "".join(narrative_chunks)
-            
-            if not narrative:
-                raise RuntimeError(f"LLM returned empty response for {context}")
-            
-            logger.debug(f"Generated {context}: {len(narrative)} characters")
-            return narrative
+        with Timer("COMPOSER_LLM"):
+            providers = [
+                {
+                    "name": "nvidia",
+                    "client": self.client,
+                    "model": self.model,
+                },
+                {
+                    "name": "groq",
+                    "client": self.fallback_client,
+                    "model": self.fallback_model,
+                },
+            ]
+
+            last_error = None
+
+            for provider in providers:
+                try:
+                    logger.debug(f"Generating {context} using {provider['name']} / {provider['model']}...")
+
+                    stream = provider["client"].chat.completions.create(
+                        model=provider["model"],
+                        messages=messages,
+                        temperature=0.7,
+                        stream=True,
+                    )
+
+                    narrative_chunks = []
+                    for chunk in stream:
+                        if chunk.choices and chunk.choices[0].delta.content:
+                            narrative_chunks.append(chunk.choices[0].delta.content)
+
+                    narrative = "".join(narrative_chunks)
+
+                    if not narrative.strip():
+                        raise RuntimeError(f"{provider['name']} returned empty response for {context}")
+
+                    logger.info(f"Generated {context} using {provider['name']}: {len(narrative)} characters")
+                    return narrative
+
+                except Exception as e:
+                    logger.warning(f"{provider['name']} failed for {context}: {e}")
+                    last_error = e
+                    continue
+
+            raise RuntimeError(f"All composer LLM providers failed for {context}. Last error: {last_error}")
         
-        except Exception as e:
-            logger.error(f"LLM streaming call failed for {context}: {e}", exc_info=True)
-            raise RuntimeError(f"LLM call failed for {context}: {e}") from e
-    
     def _generate_pass_1_intro(self, serialized_trip: Dict[str, Any]) -> str:
         """
         PASS 1: Generate Summary + ALL Flight Options + ALL Hotel Options.
@@ -445,11 +471,21 @@ Follow the comprehensive structure from your system prompt for these sections ON
     {json.dumps(_truncate_for_llm(compact_data), indent=2, ensure_ascii=False)}
     """.strip()
 
+        cache_key = "composer_compact:" + hashlib.md5(prompt.encode("utf-8")).hexdigest()
+
+        cached = cache_get(cache_key)
+        if cached:
+            logger.info("COMPOSER COMPACT CACHE HIT")
+            return cached
+
         messages = [
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": prompt},
         ]
-        return self._call_llm_streaming(messages, "COMPACT: Narrative")
+
+        narrative = self._call_llm_streaming(messages, "COMPACT: Narrative")
+        cache_set(cache_key, narrative, ttl=1800)
+        return narrative
 
 
     def compose(self, trip: TripResponse) -> str:
@@ -537,7 +573,12 @@ def compose_itinerary(
     }
     
     user_message = json.dumps(composition_data, indent=2, ensure_ascii=False, default=str)
-    
+    cache_key = f"composer:{hash(user_message)}"
+
+    cached = cache_get(cache_key)
+    if cached:
+        logger.info("COMPOSER CACHE HIT")
+        return cached
     try:
         response = _composer_agent.client.chat.completions.create(
             model=_composer_agent.model,
@@ -555,7 +596,9 @@ def compose_itinerary(
             raise RuntimeError("Composer produced empty output")
         
         logger.info(f"Generated itinerary: {len(narrative)} characters")
-        return narrative.strip()
+        final_narrative = narrative.strip()
+        cache_set(cache_key, final_narrative, ttl=1800)
+        return final_narrative
     
     except Exception as e:
         logger.error(f"Failed to compose itinerary: {e}", exc_info=True)

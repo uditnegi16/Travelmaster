@@ -66,7 +66,11 @@ def export_trip_pdf(
     title = (sess.get("session_title") or "trip_plan").replace(" ", "_").lower()
     filename = f"travelguru_{title}.pdf"
 
-    s3 = boto3.client("s3", region_name="ap-south-1")
+    s3 = boto3.client(
+    "s3",
+    region_name="ap-south-1",
+    endpoint_url="https://s3.ap-south-1.amazonaws.com"
+    )
     bucket = "travelmaster-pdfs"
     key = f"pdfs/{session_id}/{filename}"
 
@@ -81,7 +85,7 @@ def export_trip_pdf(
     presigned_url = s3.generate_presigned_url(
         "get_object",
         Params={"Bucket": bucket, "Key": key},
-        ExpiresIn=120,
+        ExpiresIn=3600,
     )
 
     return {"url": presigned_url, "filename": filename}

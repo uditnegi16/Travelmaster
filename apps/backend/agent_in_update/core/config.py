@@ -12,10 +12,15 @@ from dotenv import load_dotenv
 # Load .env from project root (two levels up from core/)
 _env_path = Path(__file__).parent.parent / ".env"
 load_dotenv(dotenv_path=_env_path, override=False)
-
-# ── Amadeus ───────────────────────────────────────────────────────
+# ── Legacy Amadeus config kept for old hotel imports ──────────────
 AMADEUS_CLIENT_ID: str = os.getenv("AMADEUS_CLIENT_ID", "")
 AMADEUS_CLIENT_SECRET: str = os.getenv("AMADEUS_CLIENT_SECRET", "")
+AMADEUS_HOSTNAME: str = os.getenv("AMADEUS_HOSTNAME", "test")
+# ── Duffel Flights ────────────────────────────────────────────────
+DUFFEL_ACCESS_TOKEN: str = os.getenv("DUFFEL_ACCESS_TOKEN", "")
+DUFFEL_BASE_URL: str = os.getenv("DUFFEL_BASE_URL", "https://api.duffel.com")
+DUFFEL_TIMEOUT: int = int(os.getenv("DUFFEL_TIMEOUT", "20"))
+DUFFEL_API_VERSION: str = os.getenv("DUFFEL_API_VERSION", "v2")
 
 # FIX: Determines sandbox vs production automatically based on key prefix.
 # Amadeus test keys start with the same prefix but the hostname differs.
@@ -24,11 +29,21 @@ AMADEUS_HOSTNAME: str = os.getenv("AMADEUS_HOSTNAME", "test").lower()
 
 DEFAULT_CURRENCY: str = os.getenv("DEFAULT_CURRENCY", "INR")
 
-# ── OpenAI ────────────────────────────────────────────────────────
-OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-OPENAI_BASE_URL: str = os.getenv("OPENAI_BASE_URL", "")
-PLANNER_MODEL: str = os.getenv("PLANNER_MODEL", "gpt-4o-mini")
-COMPOSER_MODEL: str = os.getenv("COMPOSER_MODEL", "gpt-4o-mini")
+# ── LLM Providers ─────────────────────────────────────────────────
+NVIDIA_API_KEY: str = os.getenv("NVIDIA_API_KEY", "")
+NVIDIA_BASE_URL: str = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
+NVIDIA_MODEL: str = os.getenv("NVIDIA_MODEL", "nvidia/llama-3.3-nemotron-super-49b-v1.5")
+
+GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+GROQ_BASE_URL: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+PLANNER_MODEL: str = os.getenv("PLANNER_MODEL", NVIDIA_MODEL)
+COMPOSER_MODEL: str = os.getenv("COMPOSER_MODEL", NVIDIA_MODEL)
+
+# Backward compatibility
+OPENAI_API_KEY: str = NVIDIA_API_KEY
+OPENAI_BASE_URL: str = NVIDIA_BASE_URL
 
 # ── OpenWeather ───────────────────────────────────────────────────
 OPENWEATHER_API_KEY: str = os.getenv("OPENWEATHER_API_KEY", "")
@@ -36,7 +51,8 @@ OPENWEATHER_TIMEOUT: int = int(os.getenv("OPENWEATHER_TIMEOUT", "15"))
 
 # ── Google Places ─────────────────────────────────────────────────
 GOOGLE_MAPS_API_KEY: str = os.getenv("GOOGLE_MAPS_API_KEY", "")
-
+OPENTRIPMAP_API_KEY: str = os.getenv("OPENTRIPMAP_API_KEY", "")
+OPENTRIPMAP_TIMEOUT: int = int(os.getenv("OPENTRIPMAP_TIMEOUT", "10"))
 # ── Dataset paths (fallback when APIs are unavailable) ────────────
 _BASE = Path(__file__).parent.parent
 FLIGHTS_DATASET_PATH: str = os.getenv(

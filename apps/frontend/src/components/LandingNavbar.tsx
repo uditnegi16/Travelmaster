@@ -32,7 +32,7 @@ export default function LandingNavbar() {
         </div>
 
         {/* Nav links */}
-        <nav style={{ display: "flex", gap: 32, fontSize: 14, opacity: 0.88 }}>
+        <nav className="hidden md:flex" style={{ gap: 32, fontSize: 14, opacity: 0.88 }}>
           {["Home","About","Popular","Explore"].map(l => (
             <a key={l} href={`#${l.toLowerCase()}`}
               style={{ color: "white", textDecoration: "none", transition: "opacity 0.15s" }}
@@ -43,7 +43,7 @@ export default function LandingNavbar() {
         </nav>
 
         {/* CTA */}
-        <div>
+        <div style={{ flexShrink: 0 }}>
           <SignedIn>
             <Link to="/app/dashboard" style={{
               padding: "9px 20px", borderRadius: 10, fontSize: 13, fontWeight: 700,

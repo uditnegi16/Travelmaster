@@ -104,7 +104,8 @@ def normalize_places(
                 continue
             
             # Extract required field: id
-            place_id = raw_place.get("id")
+            # Extract required field: id
+            place_id = raw_place.get("id") or raw_place.get("xid")
             if not place_id or not isinstance(place_id, str):
                 continue  # Skip - id is required
             
@@ -114,10 +115,10 @@ def normalize_places(
             
             # Extract required field: name
             display_name = raw_place.get("displayName", {})
-            if not isinstance(display_name, dict):
-                continue  # Skip - invalid displayName structure
-            
-            name = display_name.get("text")
+            if isinstance(display_name, dict):
+                name = display_name.get("text")
+            else:
+                name = raw_place.get("name")
             if not name or not isinstance(name, str):
                 continue  # Skip - name is required
             
@@ -127,6 +128,9 @@ def normalize_places(
             
             # Extract and check types for filtering
             types = raw_place.get("types", [])
+
+            if not types and raw_place.get("kinds"):
+                types = str(raw_place.get("kinds", "")).split(",")
             if not isinstance(types, list):
                 types = []
             
@@ -173,12 +177,25 @@ def normalize_places(
             
             # Create PlaceOption object
             place_option = PlaceOption(
-                id=place_id,
+                id=str(place_id),
                 name=name,
                 city=city,
                 category=category,
                 rating=rating,
                 entry_fee=entry_fee,
+                opening_hours=None,
+                best_time_to_visit=None,
+                recommended_duration=None,
+                address=raw_place.get("address") or raw_place.get("vicinity") or "",
+                coordinates={
+                    "lat": raw_place.get("point", {}).get("lat") or raw_place.get("location", {}).get("latitude", 0),
+                    "lng": raw_place.get("point", {}).get("lon") or raw_place.get("location", {}).get("longitude", 0),
+                },
+                transport_modes=[],
+                description=raw_place.get("wikidata") or raw_place.get("kinds") or "",
+                special_notes=None,
+                weather_sensitivity="outdoor",
+                crowd_level="moderate",
             )
             
             normalized_places.append(place_option)

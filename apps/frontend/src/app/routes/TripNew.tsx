@@ -125,8 +125,7 @@ function InlineResults({ ranked }: { ranked: RankedResponse }) {
   ] as const;
 
   return (
-    <div className="mt-3 rounded-xl overflow-hidden border" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>
-      {/* Tab bar */}
+   <div className="mt-3 rounded-xl overflow-hidden border w-full max-w-full" style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}>      {/* Tab bar */}
       <div className="flex overflow-x-auto border-b" style={{ borderColor: "var(--border)" }}>
         {tabs.map(t => (
           <button key={t.key} onClick={() => setTab(t.key)}
@@ -141,8 +140,7 @@ function InlineResults({ ranked }: { ranked: RankedResponse }) {
         ))}
       </div>
 
-      <div className="overflow-x-auto w-full" style={{ maxHeight: 320, WebkitOverflowScrolling: "touch" }}>
-        {/* ── Flights tab ── */}
+      <div className="overflow-x-auto w-full max-w-full" style={{ maxHeight: 320, WebkitOverflowScrolling: "touch" }}>        {/* ── Flights tab ── */}
         {tab === "flights" && (
           allFlights.length === 0
             ? <div className="p-4 text-xs" style={{ color: "var(--text-muted)" }}>No flights found. Amadeus sandbox may be temporarily unavailable.</div>
@@ -210,7 +208,7 @@ function InlineResults({ ranked }: { ranked: RankedResponse }) {
         {tab === "places" && (
           places.length === 0
             ? <div className="p-4 text-xs" style={{ color: "var(--text-muted)" }}>No places found.</div>
-            : <div className="grid grid-cols-2 gap-2 p-3">
+            : <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3">
                 {places.map((p, i) => (
                   <div key={i} className="card p-3 rounded-xl">
                     <div className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>{p.name}</div>
@@ -423,18 +421,18 @@ export default function TripNew() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4 fade-up">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 fade-up">
         <div>
           <h1 className="font-display text-2xl font-bold" style={{ color: "var(--text-primary)" }}>New Trip</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>Describe your trip — AI finds flights, hotels & places</p>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <button className="btn text-xs py-2" onClick={() => navigate("/app/trips")}>← Back</button>
+        <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
+          <button className="btn text-xs py-2 min-h-[42px]" onClick={() => navigate("/app/trips")}>← Back</button>
           {sessionId && (
             <>
               {/* PDF Export */}
               <button
-                className="btn text-xs py-2"
+                className="btn btn-primary text-xs py-2 min-h-[42px]"
                 disabled={pdfLoading}
                 onClick={async () => {
                   setPdfLoading(true);
@@ -463,7 +461,7 @@ export default function TripNew() {
 
               {/* Share */}
               <button
-                className="btn text-xs py-2"
+                className="btn btn-primary text-xs py-2 min-h-[42px]"
                 disabled={shareLoading}
                 onClick={async () => {
                   setShareLoading(true);
@@ -490,7 +488,7 @@ export default function TripNew() {
                 {shareLoading ? "Sharing…" : shareToken ? "🔗 Shared" : "🔗 Share"}
               </button>
 
-              <button className="btn btn-primary text-xs py-2" onClick={() => navigate(`/app/sessions/${sessionId}`)}>
+              <button className="btn btn-primary text-xs py-2 min-h-[42px] col-span-2 sm:col-span-1" onClick={() => navigate(`/app/sessions/${sessionId}`)}>
                 Open Session →
               </button>
             </>
@@ -577,7 +575,7 @@ export default function TripNew() {
         </div>
 
         {/* Composer */}
-        <div className="border-t p-4" style={{ borderColor: "var(--border)", background: "var(--bg-card)" }}>
+        <div className="border-t p-4" style={{ borderColor: "var(--border)", background: "linear-gradient(180deg, var(--bg-card), var(--bg-elevated))" }}>
           <div className="flex gap-3 items-end">
             <textarea
               className="input flex-1 min-h-[48px] max-h-[140px]"

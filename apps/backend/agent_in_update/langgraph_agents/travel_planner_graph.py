@@ -43,7 +43,7 @@ from postprocessing.flight_enrichment import FlightEnrichmentResult
 from postprocessing.hotel_enrichment import EnrichmentResult as HotelEnrichmentResult
 from postprocessing.places_enrichment import EnrichmentResult as PlacesEnrichmentResult
 from postprocessing.weather_enrichment import TripWeatherAnalysis
-
+from core.timing import Timer
 logger = logging.getLogger(__name__)
 
 
@@ -855,7 +855,7 @@ class TravelPlannerOrchestrator:
                 places=places_list,
                 weather_summaries=weather_list,
                 budget_total=budget_total,
-                budget_spent_on_flight_hotel=budget_spent
+                budget_spent_on_flight_hotel=int(budget_spent or 0)
             )
             
             # Build TripPlan with weather information
@@ -1058,19 +1058,20 @@ def generate_trip_plan(
     user_query: Optional[str] = None,
     trip_request: Optional[Union[TripRequest, Dict[str, Any]]] = None,
 ) -> dict:
-    if not user_query and not trip_request:
-        raise ValueError("Either user_query or trip_request must be provided")
+    with Timer("TOTAL_TRIP"):
+        if not user_query and not trip_request:
+            raise ValueError("Either user_query or trip_request must be provided")
 
-    # ✅ normalize dict -> TripRequest (fixes dict attribute error)
-    if isinstance(trip_request, dict):
-        trip_request = TripRequest(**trip_request)
+        # ✅ normalize dict -> TripRequest (fixes dict attribute error)
+        if isinstance(trip_request, dict):
+            trip_request = TripRequest(**trip_request)
 
-    if trip_request:
-        result = _orchestrator.plan_trip(trip_request)   # expects TripRequest object
-    else:
-        result = _orchestrator.plan_trip_from_text(user_query or"")
+        if trip_request:
+            result = _orchestrator.plan_trip(trip_request)   # expects TripRequest object
+        else:
+            result = _orchestrator.plan_trip_from_text(user_query or"")
 
-    return result
+        return result
 
 # ============================================================================
 # Legacy function interface for backward compatibility

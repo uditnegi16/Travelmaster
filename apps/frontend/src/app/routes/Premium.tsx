@@ -317,7 +317,7 @@ export default function Premium() {
               <button
                 onClick={handleUpgrade}
                 disabled={checkoutLoading}
-                className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all"
+                className="w-full min-h-[44px] py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all"
                 style={{
                   background: checkoutLoading ? "rgba(245,158,11,0.3)" : "linear-gradient(135deg, #f59e0b, #ef4444)",
                   color: checkoutLoading ? "#f59e0b" : "#000",

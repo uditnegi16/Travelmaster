@@ -8,39 +8,44 @@ import json
 import logging
 from typing import Dict, Any, List
 from pathlib import Path
-
 from openai import OpenAI
 
 from shared.schemas import PlannerOutput, ToolCallPlan
-from core.config import PLANNER_MODEL, OPENAI_API_KEY, OPENAI_BASE_URL
+from core.config import (
+    PLANNER_MODEL,
+    NVIDIA_API_KEY,
+    NVIDIA_BASE_URL,
+    GROQ_API_KEY,
+    GROQ_BASE_URL,
+    GROQ_MODEL,
+    NVIDIA_MODEL,
+)
 
 logger = logging.getLogger(__name__)
 
-# Initialize OpenAI client
-# Primary client — OpenAI or Groq depending on OPENAI_BASE_URL
+# Primary: Groq OpenAI-compatible API
 _primary_client = OpenAI(
-    api_key=OPENAI_API_KEY,
-    base_url=OPENAI_BASE_URL if OPENAI_BASE_URL else None,
+    api_key=GROQ_API_KEY,
+    base_url=GROQ_BASE_URL,
 )
 
-# Fallback clients in order
+# Fallback: NVIDIA NIM/OpenAI-compatible API
 _FALLBACK_PROVIDERS = [
     {
-        "name": "groq",
-        "model": "llama-3.3-70b-versatile",
-        "client": None,  # lazy init
+        "name": "nvidia",
+        "model": NVIDIA_MODEL,
+        "client": None,
     },
 ]
 
 def _get_fallback_client(provider: dict):
-    import os
     if provider["client"] is None:
-        groq_key = os.getenv("GROQ_API_KEY") or OPENAI_API_KEY
         provider["client"] = OpenAI(
-            api_key=groq_key,
-            base_url="https://api.groq.com/openai/v1",
+            api_key=NVIDIA_API_KEY,
+            base_url=NVIDIA_BASE_URL,
         )
     return provider["client"]
+
 # Allowed tools in strict order
 ALLOWED_TOOLS = [
     "search_flights",

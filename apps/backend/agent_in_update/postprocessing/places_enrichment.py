@@ -444,7 +444,7 @@ class PlacesIntelligenceEngine:
                     place=place,
                     profile=profile,
                     openai_client=self.openai_client,
-                    use_knowledge_system=True
+                    use_knowledge_system = False
                 )
                 self.logger.info(f"✅ Knowledge-enhanced info for {place.name}")
             except Exception as e:
@@ -1157,7 +1157,7 @@ def enrich_places(
     places: List[PlaceOption], 
     preferences: Optional[Dict[str, Any]] = None,
     openai_client: Optional[OpenAI] = None,
-    use_knowledge_system: bool = True
+    use_knowledge_system: bool = False
 ) -> EnrichmentResult:
     """
     Enrich places with comprehensive intelligence.

@@ -132,7 +132,7 @@ def normalize_hotels(
             rating = _extract_rating_0_to_5(hotel_id, ratings_map)
             stars = _extract_stars(hotel, hotel_id, ratings_map)
 
-            booking_url = _fallback_hotel_booking_url(name, city, check_in, check_out)
+            booking_url = raw_item.get("booking_url") or _fallback_hotel_booking_url(name, city, check_in, check_out)
 
             hotel_option = HotelOption(
                 id=hotel_id,

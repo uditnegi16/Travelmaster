@@ -116,16 +116,8 @@ def call_local_tool(tool_name: str, arguments: dict) -> Any:
         )
     
     except Exception as e:
-        # Tool execution failed
-        logger.error(
-            f"Tool '{tool_name}' execution failed: {e}",
-            exc_info=True,
-            extra={
-                "tool_name": tool_name,
-                "arguments": arguments,
-            }
-        )
-        raise ToolRouterError(f"Tool '{tool_name}' execution failed: {e}")
+        logger.warning(f"Tool '{tool_name}' failed gracefully: {e}")
+        return []
 
 
 def get_available_tools() -> list[str]:

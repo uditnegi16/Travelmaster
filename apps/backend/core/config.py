@@ -44,11 +44,10 @@ DATA_SOURCE: Literal["dataset", "api"] = os.getenv("DATA_SOURCE", "dataset")  # 
 # FLIGHT AND HOTEL API CONFIGURATION
 # ============================================================================
 
-AMADEUS_CLIENT_ID = os.getenv("AMADEUS_CLIENT_ID")
-AMADEUS_CLIENT_SECRET = os.getenv("AMADEUS_CLIENT_SECRET")
-AMADEUS_ENV = os.getenv("AMADEUS_ENV", "test")  # 'production' or 'test'
-AMADEUS_TIMEOUT = int(os.getenv("AMADEUS_TIMEOUT", "30"))
-AMADEUS_MAX_RETRIES = int(os.getenv("AMADEUS_MAX_RETRIES", "3"))
+DUFFEL_ACCESS_TOKEN: str = os.getenv("DUFFEL_ACCESS_TOKEN", "")
+DUFFEL_BASE_URL: str = os.getenv("DUFFEL_BASE_URL", "https://api.duffel.com")
+DUFFEL_TIMEOUT: int = int(os.getenv("DUFFEL_TIMEOUT", "20"))
+DUFFEL_API_VERSION: str = os.getenv("DUFFEL_API_VERSION", "v2")
 
 # ============================================================================
 # PLACES OF INTEREST API CONFIGURATION

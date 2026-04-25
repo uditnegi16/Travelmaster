@@ -59,9 +59,9 @@ export default function Landing() {
   // Optional: avoid flicker while Clerk loads
   if (!isLoaded) return null;
 
-  if (isSignedIn) {
-    return <Navigate to="/welcome" replace />;
-  }
+  // if (isSignedIn) {
+  //   return <Navigate to="/welcome" replace />;
+  // }
   return (
     <div className="min-h-screen bg-black text-white" style={{ overflowX: "hidden", width: "100%" }}>
       {/* HERO */}

@@ -6,7 +6,7 @@ from typing import Dict, Any, List
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-from langchain_groq import ChatGroq
+from langchain.chat_models import ChatGroq
 from langchain_core.messages import HumanMessage, AIMessage
 from langgraph.graph import StateGraph, END
 

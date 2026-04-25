@@ -19,7 +19,15 @@ import urllib.parse
 import hashlib
 import urllib.parse
 from typing import Any
-
+AIRLINE_NAMES = {
+    "AI": "Air India",
+    "6E": "IndiGo",
+    "UK": "Vistara",
+    "SG": "SpiceJet",
+    "QP": "Akasa Air",
+    "BA": "British Airways",
+    "ZZ": "Duffel Airways",
+}
 
 def _safe_float(x: Any, default: float = 0.0) -> float:
     try:
@@ -286,7 +294,10 @@ def _normalize_single_offer(offer: dict) -> FlightOption | None:
         arrival_time = last_segment.get("arrival", {}).get("at", "")
         
         # Extract airline code
-        airline = _extract_airline_code(segments)
+        # Extract airline code/name
+        carrier_code = _extract_airline_code(segments)
+        carrier_name = first_segment.get("carrierName", "")
+        airline = carrier_name or AIRLINE_NAMES.get(carrier_code, carrier_code)
         
         # Calculate stops
         stops = len(segments) - 1
@@ -305,10 +316,10 @@ def _normalize_single_offer(offer: dict) -> FlightOption | None:
         if not all([airline, origin, destination, departure_time, arrival_time]):
             return None
         
-        booking_url = _fallback_flight_booking_url(
+        booking_url = offer.get("booking_url") or _fallback_flight_booking_url(
             origin, destination, departure_time[:10] if departure_time else ""
         )
-
+        carrier_name = first_segment.get("carrierName", "")
         return FlightOption(
             id=flight_id,
             airline=airline,

@@ -239,8 +239,7 @@ export default function AppShell() {
   );
 
   return (
-    <div style={{ display: "flex", height: "100vh", overflow: "hidden", background: "var(--bg-base)", transition: "background 0.3s" }}>
-
+    <div style={{ display: "flex", height: "100vh", overflow: "hidden", overflowX: "hidden", background: "var(--bg-base)", transition: "background 0.3s" }}>
       {/* Desktop sidebar */}
       <div className="hidden md:flex" style={{ height: "100vh" }}>
         <Sidebar />
@@ -249,7 +248,29 @@ export default function AppShell() {
       {/* Mobile overlay */}
       {mobileOpen && (
         <div className="md:hidden" style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex" }} onClick={() => setMobileOpen(false)}>
-          <div onClick={e => e.stopPropagation()}><Sidebar /></div>
+          <div onClick={e => e.stopPropagation()} style={{ position: "relative" }}>
+              <button
+                onClick={() => setMobileOpen(false)}
+                style={{
+                  position: "absolute",
+                  top: 18,
+                  right: 18,
+                  zIndex: 2,
+                  width: 36,
+                  height: 36,
+                  borderRadius: 12,
+                  border: "1px solid var(--border)",
+                  background: "var(--bg-elevated)",
+                  color: "var(--text-primary)",
+                  fontSize: 20,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                ×
+              </button>
+              <Sidebar />
+            </div>
           <div style={{ flex: 1, background: "rgba(0,0,0,0.4)" }} />
         </div>
       )}
@@ -294,15 +315,7 @@ export default function AppShell() {
           <div style={{ flex: 1 }} />
 
           {/* Right icons */}
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            {[IconBell, IconChat, IconSettings].map((Icon, i) => (
-              <button key={i}
-                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 7, borderRadius: 8, transition: "background 0.15s" }}
-                onMouseEnter={e => (e.currentTarget.style.background = "var(--bg-elevated)")}
-                onMouseLeave={e => (e.currentTarget.style.background = "none")}>
-                <Icon />
-              </button>
-            ))}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
 
             <div style={{ width: 1, height: 20, background: "var(--border)", margin: "0 4px" }} />
 
@@ -316,7 +329,8 @@ export default function AppShell() {
                 border: `1px solid ${dark ? "rgba(124,58,237,0.3)" : "rgba(124,58,237,0.15)"}`,
                 cursor: "pointer",
                 color: dark ? "#c4b5fd" : "#7c3aed",
-                padding: "6px 10px",
+                padding: "10px 12px",
+                minHeight: 44,
                 borderRadius: 10,
                 display: "flex", alignItems: "center", gap: 6,
                 fontSize: 11, fontWeight: 600,
@@ -339,7 +353,8 @@ export default function AppShell() {
                 border: "1px solid var(--border)",
                 cursor: "pointer",
                 color: "var(--text-secondary)",
-                padding: "6px 10px",
+                padding: "10px 12px",
+                minHeight: 44,
                 borderRadius: 10,
                 display: "flex", alignItems: "center", gap: 6,
                 fontSize: 11, fontWeight: 600,
@@ -364,8 +379,7 @@ export default function AppShell() {
 
         {/* Content */}
         <main style={{ flex: 1, overflowY: "auto", overflowX: "hidden", background: "var(--bg-base)", transition: "background 0.3s" }}>
-          <div style={{ padding: "28px", maxWidth: 1290 }}>
-            <Outlet />
+            <div style={{ padding: "clamp(14px, 3vw, 28px)", maxWidth: 1290, width: "100%", boxSizing: "border-box" }}>            <Outlet />
           </div>
         </main>
       {/* Onboarding tour */}

@@ -122,10 +122,10 @@ export default function Dashboard() {
           Plan Recommend
         </div>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-          <h1 style={{ fontFamily: "Syne, sans-serif", fontSize: 32, fontWeight: 800, color: "var(--text-primary)", margin: 0 }}>
+          <h1 style={{ fontFamily: "Syne, sans-serif", fontSize: "clamp(28px, 9vw, 48px)", fontWeight: 800, color: "var(--text-primary)", margin: 0, lineHeight: 1.08 }}>
             Explore the world with AI
           </h1>
-          <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button
               onClick={() => navigate("/app/trips/new")}
               style={{
@@ -157,13 +157,13 @@ export default function Dashboard() {
       {err && <div style={{ padding: 12, background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: 10, color: "#dc2626", fontSize: 13, marginBottom: 16 }}>{err}</div>}
 
       {/* Main layout */}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 260px", gap: 20, alignItems: "start" }} className="dashboard-grid">
+      <div style={{ display: "grid", gap: 20, alignItems: "start" }} className="dashboard-grid">
 
         {/* Left column */}
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
 
           {/* Stats */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 14 }} className="fade-up-1">
+          <div className="dashboard-stats fade-up-1">
             {[
               { label: "TOTAL TRIPS", value: totalTrips, sub: "Sessions created", color: "#7c3aed" },
               { label: "AVG BUDGET",  value: `₹${avgBudget.toLocaleString()}`, sub: "Per trip", color: "#d97706" },

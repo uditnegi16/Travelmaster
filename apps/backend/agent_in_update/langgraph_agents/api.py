@@ -8,7 +8,8 @@ from .travel_planner_graph import generate_trip_plan
 
 from .tools.flight.normalize import flight_option_to_contract
 from .tools.hotel.normalize import hotel_option_to_contract
-  
+from core.rate_limit import check_rate_limit
+from fastapi import FastAPI, HTTPException, Request
 app = FastAPI(title="LangGraph Agent API")
 
 
@@ -25,8 +26,12 @@ def health():
     return {"status": "ok", "service": "agent", "port": 8001}
 
 @app.post("/agent/plan-trip")
-def plan_trip(request: AgentRequest):
+def plan_trip(request: AgentRequest, http_request: Request):
     try:
+        user_id = http_request.client.host if http_request.client else "anonymous"
+
+        if not check_rate_limit(user_id):
+            raise HTTPException(status_code=429, detail="Too many requests")
         if not request.user_query and not request.trip_request:
             raise HTTPException(
                 status_code=400,
