@@ -4,8 +4,8 @@ Description: Travelmaster MLOps Backend
 
 Globals:
   Function:
-    Timeout: 29
-    MemorySize: 2048
+    Timeout: 30
+    MemorySize: 1024
 
 Resources:
   TravelmasterMLOpsApi:
@@ -28,6 +28,10 @@ Resources:
       Policies:
         - S3CrudPolicy:
             BucketName: travelmaster-pdfs
+        - Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:*" 
       Events:
         Api:
           Type: Api

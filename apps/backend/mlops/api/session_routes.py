@@ -256,11 +256,11 @@ def run_agent(
     payload: Dict[str, Any] = Depends(current_user_payload),
 ):
     """
-    Fires the agent call in a background thread and returns immediately.
-    Frontend polls GET /ranked until search_results row appears with real data.
-    This avoids the API Gateway 29s hard timeout killing the synchronous call.
+    Triggers async Lambda self-invoke to run the agent without blocking.
+    Returns immediately. Frontend polls /ranked until results appear.
     """
-    import threading
+    import boto3
+    import json as _json
 
     account_id = _account_id(payload)
     _assert_session_owner(session_id, account_id)
@@ -270,74 +270,26 @@ def run_agent(
     if not user_query:
         raise HTTPException(status_code=400, detail="Missing user query")
 
-    def _call_agent():
-        t0 = time.time()
-        try:
-            adapter = AgentAdapter(agent_url=AGENT_URL)
-            agent_out = adapter.call_agent({"user_query": user_query}) or {}
-            ok = True
-        except Exception as e:
-            agent_out = {
-                "flights": [],
-                "hotels": [],
-                "places": [],
-                "weather": [],
-                "budget": {},
-                "narrative": f"Agent failed: {e}",
-                "agent_status": "PARTIAL",
-            }
-            ok = False
+    # Async Lambda self-invoke — fires and forgets, Lambda won't freeze it
+    try:
+        lambda_client = boto3.client("lambda", region_name=os.getenv("AWS_REGION_NAME", "ap-south-1"))
+        lambda_client.invoke(
+            FunctionName=os.getenv("AWS_LAMBDA_FUNCTION_NAME", ""),
+            InvocationType="Event",  # async — returns 202 immediately
+            Payload=_json.dumps({
+                "source": "internal",
+                "action": "run_agent",
+                "session_id": session_id,
+                "account_id": account_id,
+                "user_query": user_query,
+            }).encode(),
+        )
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Lambda self-invoke failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to trigger agent: {e}")
 
-        elapsed = round(time.time() - t0, 4)
-
-        payload_row = {
-            "flights": agent_out.get("flights") or [],
-            "hotels": agent_out.get("hotels") or [],
-            "places": agent_out.get("places") or [],
-            "weather": agent_out.get("weather") or [],
-            "budget": agent_out.get("budget") or {},
-            "narrative": agent_out.get("narrative") or "",
-            "agent_status": _normalize_agent_status(agent_out.get("agent_status")),
-            "execution_time": float(agent_out.get("execution_time") or elapsed),
-        }
-
-        _upsert_search_results(session_id, payload_row)
-
-        supabase.schema("duosi").table("search_sessions").update(
-            {"agent_status": payload_row["agent_status"], "data_source": "LIVE"}
-        ).eq("search_id", session_id).eq("account_id", account_id).execute()
-
-        # Send trip ready email (non-blocking — never fails the request)
-        try:
-            from utils.email_service import send_trip_ready_email
-            import os
-            profile = supabase.schema("user_db").table("user_profiles").select(
-                "email, name"
-            ).eq("account_id", account_id).limit(1).execute()
-            profile_rows = getattr(profile, "data", None) or []
-            sess_row = supabase.schema("duosi").table("search_sessions").select(
-                "from_location, to_location, start_date"
-            ).eq("search_id", session_id).limit(1).execute()
-            sess_data = (getattr(sess_row, "data", None) or [{}])[0]
-            if profile_rows and profile_rows[0].get("email"):
-                send_trip_ready_email(
-                    to=profile_rows[0]["email"],
-                    user_name=profile_rows[0].get("name") or "",
-                    from_location=sess_data.get("from_location") or "",
-                    to_location=sess_data.get("to_location") or "",
-                    start_date=sess_data.get("start_date") or "",
-                    session_id=session_id,
-                    app_url=os.getenv("APP_URL", "http://localhost:5173"),
-                )
-        except Exception as _email_err:
-            import logging
-            logging.getLogger(__name__).warning(f"Trip ready email failed (non-fatal): {_email_err}")
-
-    threading.Thread(target=_call_agent, daemon=True).start()
-
-    # Return immediately — frontend polls /ranked until search_results row appears
     return {"search_id": session_id, "agent_status": "ACTIVE"}
-
 
 
 
