@@ -272,9 +272,12 @@ def run_agent(
 
     # Async Lambda self-invoke — fires and forgets, Lambda won't freeze it
     try:
-        lambda_client = boto3.client("lambda", region_name=os.getenv("AWS_REGION_NAME", "ap-south-1"))
+        fn_name = os.getenv("AWS_LAMBDA_FUNCTION_NAME", "")
+        import logging
+        logging.getLogger(__name__).info(f"[RUN] FunctionName={fn_name!r} session={session_id}")
+        lambda_client = boto3.client("lambda", region_name="ap-south-1")
         lambda_client.invoke(
-            FunctionName=os.getenv("AWS_LAMBDA_FUNCTION_NAME", ""),
+            FunctionName=fn_name,
             InvocationType="Event",  # async — returns 202 immediately
             Payload=_json.dumps({
                 "source": "internal",

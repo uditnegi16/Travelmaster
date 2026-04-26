@@ -22,10 +22,10 @@ _mangum_handler = Mangum(
 
 
 def _handle_internal_run_agent(event):
-    """
-    Handles async Lambda self-invoke for agent execution.
-    Runs the agent and writes results to DB directly.
-    """
+    import logging
+    _log = logging.getLogger(__name__)
+    _log.info(f"[INTERNAL] Starting agent for session={event.get('session_id')}")
+
     from adapters.agent_adapter import AgentAdapter
     from api.session_routes import (
         _upsert_search_results,
@@ -41,13 +41,16 @@ def _handle_internal_run_agent(event):
     user_query = event.get("user_query", "")
 
     if not session_id or not user_query:
+        _log.error("[INTERNAL] Missing session_id or user_query")
         return {"ok": False, "error": "missing params"}
 
     t0 = time.time()
     try:
         adapter = AgentAdapter(agent_url=AGENT_URL)
         agent_out = adapter.call_agent({"user_query": user_query}) or {}
+        _log.info(f"[INTERNAL] Agent returned. keys={list(agent_out.keys())}")
     except Exception as e:
+        _log.error(f"[INTERNAL] Agent call failed: {e}")
         agent_out = {
             "flights": [], "hotels": [], "places": [], "weather": [],
             "budget": {}, "narrative": f"Agent failed: {e}", "agent_status": "PARTIAL",
@@ -65,13 +68,13 @@ def _handle_internal_run_agent(event):
         "execution_time": float(agent_out.get("execution_time") or elapsed),
     }
 
+    _log.info(f"[INTERNAL] Writing to DB. agent_status={payload_row['agent_status']}")
     _upsert_search_results(session_id, payload_row)
 
     supabase.schema("duosi").table("search_sessions").update(
         {"agent_status": payload_row["agent_status"], "data_source": "LIVE"}
     ).eq("search_id", session_id).execute()
 
-    # Send trip ready email (non-blocking)
     try:
         from utils.email_service import send_trip_ready_email
         profile = supabase.schema("user_db").table("user_profiles").select(
@@ -93,16 +96,19 @@ def _handle_internal_run_agent(event):
                 app_url=os.getenv("APP_URL", "http://localhost:5173"),
             )
     except Exception as _email_err:
-        import logging
         logging.getLogger(__name__).warning(f"Trip ready email failed: {_email_err}")
 
+    _log.info(f"[INTERNAL] Done. session={session_id}")
     return {"ok": True}
 
 
 def handler(event, context):
-    # Detect async self-invoke (no httpMethod = not an API Gateway event)
+    import logging
+    _log = logging.getLogger(__name__)
+    _log.info(f"[HANDLER] event keys={list(event.keys())} source={event.get('source')} action={event.get('action')}")
+
     if event.get("source") == "internal" and event.get("action") == "run_agent":
+        _log.info(f"[HANDLER] Detected self-invoke for session={event.get('session_id')}")
         return _handle_internal_run_agent(event)
 
-    # Normal API Gateway request — pass to FastAPI via Mangum
     return _mangum_handler(event, context)
