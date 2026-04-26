@@ -119,9 +119,10 @@ export default function Premium() {
         handler: async (response: any) => {
           // Step 3 — verify payment with backend
           try {
+            const freshToken = await getToken();
             const verifyRes = await fetch(`${import.meta.env.VITE_API_BASE ?? "http://127.0.0.1:8000"}/me/verify-payment`, {
               method: "POST",
-              headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+              headers: { Authorization: `Bearer ${freshToken}`, "Content-Type": "application/json" },
               body: JSON.stringify({
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,

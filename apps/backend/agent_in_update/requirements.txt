@@ -3,6 +3,8 @@ fastapi
 uvicorn
 langgraph
 langchain-groq
+langchain-core
+langchain
 openai
 amadeus
 httpx
@@ -11,3 +13,6 @@ requests
 python-dotenv
 nest-asyncio
 pydantic
+redis
+pybreaker
+googlemaps
