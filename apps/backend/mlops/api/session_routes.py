@@ -292,7 +292,7 @@ def run_agent(
         logging.getLogger(__name__).error(f"Lambda self-invoke failed: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to trigger agent: {e}")
 
-    return {"search_id": session_id, "agent_status": "ACTIVE"}
+    return {"search_id": session_id, "agent_status": "ACTIVE","version": "v2"}
 
 
 

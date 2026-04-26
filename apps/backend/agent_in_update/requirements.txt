@@ -16,3 +16,4 @@ pydantic
 redis
 pybreaker
 googlemaps
+supabase
