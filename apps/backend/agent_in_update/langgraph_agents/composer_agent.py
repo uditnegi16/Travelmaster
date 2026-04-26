@@ -464,8 +464,24 @@ Follow the comprehensive structure from your system prompt for these sections ON
             "currency": serialized_trip.get("currency"),
         }
 
+        # RAG — retrieve relevant travel knowledge
+        try:
+            from retrieval.retrieval import retrieve_travel_context
+            destination = compact_data.get("destination") or compact_data.get("to_city") or ""
+            user_query = compact_data.get("user_query") or ""
+            rag_context = retrieve_travel_context(f"{destination} {user_query}", top_k=3)
+        except Exception as _rag_err:
+            logger.warning(f"[RAG] Skipped: {_rag_err}")
+            rag_context = ""
+
+        rag_section = f"\n\n[TRAVEL KNOWLEDGE FROM EXPERT DATABASE]\n{rag_context}\n" if rag_context else ""
+
         prompt = f"""
     Write ONE compact narrative (200–350 words) using the SYSTEM rules.
+    {rag_section}
+    If travel knowledge is provided above, naturally weave in relevant insights such as
+    best season warnings, visa info, hidden gems, local food tips, and budget advice.
+    Do not copy the knowledge verbatim — summarize and integrate naturally.
 
     Data:
     {json.dumps(_truncate_for_llm(compact_data), indent=2, ensure_ascii=False)}
