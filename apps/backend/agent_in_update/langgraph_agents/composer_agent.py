@@ -464,7 +464,32 @@ Follow the comprehensive structure from your system prompt for these sections ON
             "currency": serialized_trip.get("currency"),
         }
 
+        # RAG — inline retrieval to avoid import issues
         rag_section = ""
+        try:
+            import urllib.request as _req
+            import json as _json
+            import os as _os
+
+            _hf_url = "https://api-inference.huggingface.co/pipeline/feature-extraction/sentence-transformers/all-MiniLM-L6-v2"
+            _query = f"{compact_data.get('destination', '')} {compact_data.get('user_query', '')}"
+            _payload = _json.dumps({"inputs": _query}).encode()
+            _r = _req.Request(_hf_url, data=_payload, headers={"Content-Type": "application/json"})
+            with _req.urlopen(_r, timeout=8) as _resp:
+                _emb = _json.loads(_resp.read())
+            if isinstance(_emb, list) and isinstance(_emb[0], list):
+                _emb = _emb[0]
+
+            from supabase import create_client as _create_client
+            _sb = _create_client(_os.getenv("SUPABASE_URL", ""), _os.getenv("SUPABASE_SERVICE_ROLE_KEY", ""))
+            _rows = _sb.schema("duosi").rpc("match_travel_knowledge", {"query_embedding": _emb, "match_count": 3}).execute()
+            _chunks = [r.get("content", "") for r in (getattr(_rows, "data", None) or []) if r.get("content")]
+            if _chunks:
+                _ctx = "\n\n---\n\n".join(_chunks)
+                rag_section = f"\n\n[TRAVEL KNOWLEDGE FROM EXPERT DATABASE]\n{_ctx}\n\nIf travel knowledge is provided above, naturally weave in relevant insights such as best season warnings, visa info, hidden gems, local food tips, and budget advice. Do not copy verbatim — summarize and integrate naturally.\n"
+                logger.info(f"[RAG] Injected {len(_chunks)} chunks")
+        except Exception as _rag_err:
+            logger.warning(f"[RAG] Skipped: {_rag_err}")
         prompt = f"""
     Write ONE compact narrative (200–350 words) using the SYSTEM rules.
     {rag_section}
