@@ -4,7 +4,8 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import OnboardingTour from "../../components/OnboardingTour";
 import { useAuth, useUser, UserButton } from "@clerk/clerk-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
+import { apiGet } from "../../lib/api";
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 const IconDashboard = () => (
@@ -70,6 +71,102 @@ export default function AppShell() {
     }
     return false;
   });
+
+  // Command palette states
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  // Load sessions when palette opens
+  useEffect(() => {
+    if (!isPaletteOpen) return;
+    (async () => {
+      setSessionsLoading(true);
+      try {
+        const token = await getToken();
+        if (token) {
+          const res = await apiGet<any[]>("/me/sessions", token);
+          setSessions(res || []);
+        }
+      } catch (err) {
+        console.error("Failed to load sessions for command palette", err);
+      } finally {
+        setSessionsLoading(false);
+      }
+    })();
+  }, [isPaletteOpen, getToken]);
+
+  // Global keydown listeners for Ctrl+K / Cmd+K and Esc
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setIsPaletteOpen(open => !open);
+      }
+      if (e.key === "Escape") {
+        setIsPaletteOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Filter items based on query
+  const filteredItems = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
+
+    const commands = [
+      { id: "new-trip", title: "Plan a New Trip", subtitle: "Start an AI-powered travel plan", category: "Commands", icon: "✈️", action: () => { navigate("/app/trips/new"); setIsPaletteOpen(false); } },
+      { id: "toggle-theme", title: `Toggle theme (${dark ? "Light" : "Dark"} Mode)`, subtitle: "Change visual theme preference", category: "Commands", icon: "🌓", action: () => { setDark(d => !d); setIsPaletteOpen(false); } },
+      { id: "tour", title: "Start Onboarding Tour", subtitle: "Take a tour of TravelGuru features", category: "Commands", icon: "🧭", action: () => { setShowTour(true); setIsPaletteOpen(false); } },
+      { id: "dashboard", title: "Go to Dashboard", subtitle: "View travel stats & options", category: "Commands", icon: "📊", action: () => { navigate("/app/dashboard"); setIsPaletteOpen(false); } },
+      { id: "trips", title: "Go to My Trips", subtitle: "View all planning sessions", category: "Commands", icon: "🗺️", action: () => { navigate("/app/trips"); setIsPaletteOpen(false); } },
+      { id: "saved", title: "Go to Saved Trips", subtitle: "Revisit bookmarked plans", category: "Commands", icon: "🔖", action: () => { navigate("/app/saved"); setIsPaletteOpen(false); } },
+      { id: "account", title: "Go to Account Settings", subtitle: "Manage your profile details", category: "Commands", icon: "👤", action: () => { navigate("/app/account"); setIsPaletteOpen(false); } },
+      { id: "premium", title: "Upgrade to Premium Plan", subtitle: "Get unlimited searches and priority access", category: "Commands", icon: "✦", action: () => { navigate("/app/premium"); setIsPaletteOpen(false); } },
+    ];
+
+    const tripItems = sessions.map((s: any) => ({
+      id: `trip-${s.search_id}`,
+      title: s.session_title || `${s.from_location || "Unknown"} to ${s.to_location || "Unknown"}`,
+      subtitle: `${s.start_date || "No date"}${s.end_date ? ` to ${s.end_date}` : ""}${s.budget ? ` · Budget: ₹${Number(s.budget).toLocaleString()}` : ""}`,
+      category: "Recent Trips",
+      icon: "✈️",
+      action: () => { navigate(`/app/sessions/${s.search_id}`); setIsPaletteOpen(false); }
+    }));
+
+    const all = [...commands, ...tripItems];
+
+    if (!query) return all;
+
+    return all.filter(item => 
+      item.title.toLowerCase().includes(query) || 
+      item.subtitle.toLowerCase().includes(query) ||
+      item.category.toLowerCase().includes(query)
+    );
+  }, [searchQuery, sessions, dark, navigate]);
+
+  // Reset activeIndex when query changes
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [searchQuery]);
+
+  const handleInputKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex(prev => (prev + 1) % filteredItems.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex(prev => (prev - 1 + filteredItems.length) % filteredItems.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (filteredItems[activeIndex]) {
+        filteredItems[activeIndex].action();
+      }
+    }
+  };
 
   // Persist + apply theme to body
   useEffect(() => {
@@ -282,16 +379,26 @@ export default function AppShell() {
           </button>
 
           {/* Search */}
-          <div data-tour="topbar-search" style={{ flex: 1, maxWidth: 420, display: "flex", alignItems: "center", gap: 10, background: "var(--bg-elevated)", borderRadius: 12, padding: "8px 14px", border: "1px solid var(--border)" }}>
+          <div 
+            data-tour="topbar-search" 
+            onClick={() => setIsPaletteOpen(true)}
+            style={{ flex: 1, maxWidth: 420, display: "flex", alignItems: "center", gap: 10, background: "var(--bg-elevated)", borderRadius: 12, padding: "8px 14px", border: "1px solid var(--border)", cursor: "pointer" }}
+          >
             <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="var(--text-muted)" strokeWidth={2}>
               <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
-            <input placeholder="Search destinations, trips..."
-              style={{ border: "none", background: "none", outline: "none", fontSize: 13, color: "var(--text-primary)", flex: 1, fontFamily: "DM Sans, sans-serif" }} />
+            <input 
+              readOnly
+              placeholder="Search (Ctrl + K)..."
+              style={{ border: "none", background: "none", outline: "none", fontSize: 13, color: "var(--text-primary)", flex: 1, fontFamily: "DM Sans, sans-serif", cursor: "pointer" }} 
+            />
           </div>
 
           {/* Search btn */}
-          <button style={{ width: 36, height: 36, borderRadius: "50%", background: "#7c3aed", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <button 
+            onClick={() => setIsPaletteOpen(true)}
+            style={{ width: 36, height: 36, borderRadius: "50%", background: "#7c3aed", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+          >
             <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#fff" strokeWidth={2.5}>
               <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
@@ -369,6 +476,139 @@ export default function AppShell() {
         </main>
       {/* Onboarding tour */}
       {showTour && <OnboardingTour onDone={() => setShowTour(false)} />}
+
+      {/* Command Palette Modal */}
+      {isPaletteOpen && (
+        <div 
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 10000,
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            paddingTop: "15vh",
+            background: "rgba(0, 0, 0, 0.6)",
+            backdropFilter: "blur(4px)",
+          }}
+          onClick={() => setIsPaletteOpen(false)}
+        >
+          <div 
+            style={{
+              width: "90%",
+              maxWidth: 600,
+              background: "var(--bg-card)",
+              border: "1px solid var(--border)",
+              borderRadius: 16,
+              boxShadow: "var(--shadow-lg, 0 12px 40px rgba(0,0,0,0.3))",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              animation: "fadeUp 0.15s ease-out both",
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Search Input Bar */}
+            <div style={{ display: "flex", alignItems: "center", padding: "14px 20px", borderBottom: "1px solid var(--border)", gap: 12 }}>
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="var(--text-muted)" strokeWidth={2}>
+                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                autoFocus
+                placeholder="Search commands and trips..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                onKeyDown={handleInputKeyDown}
+                style={{
+                  border: "none",
+                  background: "none",
+                  outline: "none",
+                  fontSize: 15,
+                  color: "var(--text-primary)",
+                  flex: 1,
+                  fontFamily: "DM Sans, sans-serif",
+                }}
+              />
+              <span style={{ fontSize: 10, color: "var(--text-muted)", background: "var(--bg-elevated)", padding: "2px 6px", borderRadius: 4, fontWeight: 600 }}>ESC</span>
+            </div>
+
+            {/* Results Box */}
+            <div style={{ maxHeight: 380, overflowY: "auto", padding: "8px 0" }}>
+              {sessionsLoading && filteredItems.length === 0 ? (
+                <div style={{ padding: "24px 20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
+                  Loading sessions...
+                </div>
+              ) : filteredItems.length === 0 ? (
+                <div style={{ padding: "24px 20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
+                  No results found for "{searchQuery}"
+                </div>
+              ) : (
+                <div>
+                  {["Commands", "Recent Trips"].map(cat => {
+                    const catItems = filteredItems.filter(item => item.category === cat);
+                    if (catItems.length === 0) return null;
+                    return (
+                      <div key={cat}>
+                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--text-muted)", padding: "10px 20px 6px" }}>
+                          {cat}
+                        </div>
+                        {catItems.map(item => {
+                          const globalIdx = filteredItems.findIndex(i => i.id === item.id);
+                          const isSelected = globalIdx === activeIndex;
+                          return (
+                            <div
+                              key={item.id}
+                              onClick={() => item.action()}
+                              onMouseEnter={() => setActiveIndex(globalIdx)}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 14,
+                                padding: "10px 20px",
+                                cursor: "pointer",
+                                background: isSelected ? "var(--bg-elevated)" : "transparent",
+                                transition: "background 0.15s",
+                              }}
+                            >
+                              <div style={{ fontSize: 16, width: 24, display: "flex", justifyContent: "center" }}>
+                                {item.icon}
+                              </div>
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 13.5, fontWeight: isSelected ? 600 : 500, color: isSelected ? "var(--purple)" : "var(--text-primary)", textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
+                                  {item.title}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: "var(--text-muted)", textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap", marginTop: 1 }}>
+                                  {item.subtitle}
+                                </div>
+                              </div>
+                              {isSelected && (
+                                <span style={{ fontSize: 9, color: "var(--text-muted)", background: "var(--bg-sunken)", padding: "2px 5px", borderRadius: 3 }}>
+                                  ↵ Enter
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 20px", borderTop: "1px solid var(--border)", background: "var(--bg-sunken)", fontSize: 11, color: "var(--text-muted)" }}>
+              <div style={{ display: "flex", gap: 12 }}>
+                <span><kbd style={{ background: "var(--bg-card)", padding: "1px 4px", borderRadius: 3, border: "1px solid var(--border)" }}>↑↓</kbd> Navigate</span>
+                <span><kbd style={{ background: "var(--bg-card)", padding: "1px 4px", borderRadius: 3, border: "1px solid var(--border)" }}>Enter</kbd> Select</span>
+              </div>
+              <div>
+                <span>Ctrl + K to toggle</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     </div>
   );
